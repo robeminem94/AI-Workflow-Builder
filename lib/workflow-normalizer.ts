@@ -5,15 +5,17 @@ export function normalizeWorkflowResult(raw: unknown, input: WorkflowFormData): 
   const minutesSpent = Math.max(1, input.minutesPerTask);
   const frequency = Math.max(1, input.frequencyPerWeek);
   const realisticDefault = Math.max(1, Math.round(minutesSpent * 0.55));
-  const maxRealisticSavings = Math.max(1, Math.round(minutesSpent * 0.9));
+  // Always below the full task time. Tasks under two minutes keep one decimal, because whole minutes would leave 0.
+  const maxRealisticSavings = Math.floor(minutesSpent * 0.9) || Math.floor(minutesSpent * 9) / 10;
   const minutesSavedPerTask = clampNumber(
     toNumber(asRecord(value.estimatedTimeSavings).minutesSavedPerTask, realisticDefault),
-    1,
+    Math.min(1, maxRealisticSavings),
     maxRealisticSavings
   );
 
-  const hoursSavedPerWeek = roundToOneDecimal((minutesSavedPerTask * frequency) / 60);
-  const hoursSavedPerMonth = roundToOneDecimal(hoursSavedPerWeek * 4.33);
+  const weeklyHours = (minutesSavedPerTask * frequency) / 60;
+  const hoursSavedPerWeek = roundToTwoDecimals(weeklyHours);
+  const hoursSavedPerMonth = roundToTwoDecimals(weeklyHours * 4.33);
 
   return {
     summary: toStringValue(value.summary, fallbackSummary(input)),
@@ -21,7 +23,7 @@ export function normalizeWorkflowResult(raw: unknown, input: WorkflowFormData): 
       value.automationOpportunity,
       `This process has clear automation potential because it repeats ${frequency} times per week and involves manual coordination between tools.`
     ),
-    recommendedTools: toStringArray(value.recommendedTools, defaultTools(input.toolsUsed)),
+    recommendedTools: toStringArray(value.recommendedTools, defaultTools(input.toolsUsed), toToolName),
     workflowSteps: toStringArray(value.workflowSteps, [
       "Capture the process trigger from the current source system.",
       "Validate and structure the submitted information.",
@@ -102,12 +104,34 @@ function toComplexity(value: unknown): Complexity {
   return value === "Low" || value === "Medium" || value === "High" ? value : "Medium";
 }
 
-function toStringArray(value: unknown, fallback: string[]) {
+const LABEL_KEYS = ["title", "name", "tool", "risk", "step", "phase", "task"];
+const DETAIL_KEYS = ["description", "action", "details", "text", "mitigation"];
+
+/** The model sometimes returns objects where plain text was asked for. Unknown shapes become "" and are dropped. */
+function toListText(item: unknown) {
+  if (typeof item === "string") {
+    return item.trim();
+  }
+
+  return [firstText(item, LABEL_KEYS), firstText(item, DETAIL_KEYS)].filter(Boolean).join(": ");
+}
+
+function toToolName(item: unknown) {
+  return firstText(item, LABEL_KEYS) || toListText(item);
+}
+
+function firstText(item: unknown, keys: string[]) {
+  const record = asRecord(item);
+  // Requires a letter, so a bare step number such as "1" is not used as text.
+  return keys.map((key) => optionalString(record[key])).find((text) => text && /\p{L}/u.test(text)) ?? "";
+}
+
+function toStringArray(value: unknown, fallback: string[], toText = toListText) {
   if (!Array.isArray(value)) {
     return fallback;
   }
 
-  const items = value.map((item) => String(item).trim()).filter(Boolean);
+  const items = value.map((item) => toText(item)).filter(Boolean);
   return items.length > 0 ? items : fallback;
 }
 
@@ -132,6 +156,6 @@ function clampNumber(value: number, min: number, max: number) {
   return Math.min(Math.max(Math.round(value), min), max);
 }
 
-function roundToOneDecimal(value: number) {
-  return Math.round(value * 10) / 10;
+function roundToTwoDecimals(value: number) {
+  return Math.round(value * 100) / 100;
 }
