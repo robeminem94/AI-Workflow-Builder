@@ -23,7 +23,7 @@ export function Header() {
             <Link
               key={item.href}
               href={item.href}
-              className={cn("py-2 transition hover:text-brand-600", !item.showOnPhones && "hidden sm:inline")}
+              className={cn("py-3 transition hover:text-brand-600", !item.showOnPhones && "hidden sm:inline")}
             >
               {item.label}
             </Link>
