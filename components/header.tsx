@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { Workflow } from "lucide-react";
 import { ButtonLink } from "@/components/button";
+import { cn } from "@/lib/cn";
 
 const navItems = [
-  { href: "/builder", label: "Builder" },
-  { href: "/saved", label: "Saved" }
+  { href: "/builder", label: "Builder", showOnPhones: false },
+  { href: "/saved", label: "Saved", showOnPhones: true }
 ];
 
 export function Header() {
@@ -17,9 +18,13 @@ export function Header() {
           </span>
           <span>AI Workflow Builder</span>
         </Link>
-        <nav className="hidden items-center gap-6 text-sm font-medium text-slate-600 sm:flex">
+        <nav className="flex items-center gap-6 text-sm font-medium text-slate-600">
           {navItems.map((item) => (
-            <Link key={item.href} href={item.href} className="transition hover:text-brand-600">
+            <Link
+              key={item.href}
+              href={item.href}
+              className={cn("py-2 transition hover:text-brand-600", !item.showOnPhones && "hidden sm:inline")}
+            >
               {item.label}
             </Link>
           ))}
