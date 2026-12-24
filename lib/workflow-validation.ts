@@ -1,23 +1,56 @@
 import type { WorkflowFormData } from "@/types/workflow";
 
-export function validateWorkflowInput(input: Partial<WorkflowFormData>) {
-  const errors: Partial<Record<keyof WorkflowFormData, string>> = {};
+type WorkflowErrors = Partial<Record<keyof WorkflowFormData, string>>;
+type TextField = "businessType" | "processName" | "processDescription" | "toolsUsed" | "painPoint";
+type NumberField = "frequencyPerWeek" | "minutesPerTask";
 
-  if (!input.businessType?.trim()) errors.businessType = "Business type is required.";
-  if (!input.processName?.trim()) errors.processName = "Process name is required.";
-  if (!input.processDescription?.trim()) errors.processDescription = "Current process description is required.";
-  if (!input.toolsUsed?.trim()) errors.toolsUsed = "Current tools are required.";
-  if (!input.painPoint?.trim()) errors.painPoint = "Main pain point is required.";
-  if (!Number.isFinite(Number(input.frequencyPerWeek)) || Number(input.frequencyPerWeek) <= 0) {
-    errors.frequencyPerWeek = "Frequency must be greater than 0.";
+const textFields: Record<TextField, { required: string; label: string; maxLength: number }> = {
+  businessType: { required: "Business type is required.", label: "Business type", maxLength: 200 },
+  processName: { required: "Process name is required.", label: "Process name", maxLength: 200 },
+  processDescription: {
+    required: "Current process description is required.",
+    label: "Current process description",
+    maxLength: 5000
+  },
+  toolsUsed: { required: "Current tools are required.", label: "Current tools", maxLength: 500 },
+  painPoint: { required: "Main pain point is required.", label: "Main pain point", maxLength: 2000 }
+};
+
+const numberFields: Record<NumberField, { label: string; max: number }> = {
+  frequencyPerWeek: { label: "Frequency", max: 100000 },
+  minutesPerTask: { label: "Minutes per task", max: 10080 }
+};
+
+/** Accepts any value, because the API route passes in an unchecked request body. */
+export function validateWorkflowInput(input: unknown): WorkflowErrors {
+  const values = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const errors: WorkflowErrors = {};
+
+  for (const field of Object.keys(textFields) as TextField[]) {
+    const { required, label, maxLength } = textFields[field];
+    const value = values[field];
+
+    if (typeof value !== "string" || !value.trim()) {
+      errors[field] = required;
+    } else if (value.length > maxLength) {
+      errors[field] = `${label} must be ${maxLength} characters or fewer.`;
+    }
   }
-  if (!Number.isFinite(Number(input.minutesPerTask)) || Number(input.minutesPerTask) <= 0) {
-    errors.minutesPerTask = "Minutes per task must be greater than 0.";
+
+  for (const field of Object.keys(numberFields) as NumberField[]) {
+    const { label, max } = numberFields[field];
+    const value = values[field];
+
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      errors[field] = `${label} must be greater than 0.`;
+    } else if (value > max) {
+      errors[field] = `${label} must be ${max} or less.`;
+    }
   }
 
   return errors;
 }
 
-export function hasValidationErrors(errors: Partial<Record<keyof WorkflowFormData, string>>) {
+export function hasValidationErrors(errors: WorkflowErrors) {
   return Object.values(errors).some(Boolean);
 }

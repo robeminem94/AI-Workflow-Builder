@@ -1,20 +1,25 @@
 import { NextResponse } from "next/server";
+import { checkRateLimit, getRateLimitKey } from "@/lib/rate-limit";
+import { readLimitedText } from "@/lib/read-body";
 import { normalizeWorkflowResult } from "@/lib/workflow-normalizer";
 import { hasValidationErrors, validateWorkflowInput } from "@/lib/workflow-validation";
 import type { WorkflowFormData } from "@/types/workflow";
 
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
-const RATE_LIMIT_MAX_REQUESTS = 10;
-const requestCounts = new Map<string, { count: number; resetAt: number }>();
+// Hosts that read this setting must allow more time than the OpenAI timeout below.
+export const maxDuration = 60;
+
+const OPENAI_TIMEOUT_MS = 45 * 1000;
+const MAX_OUTPUT_TOKENS = 3000;
+const MAX_BODY_BYTES = 64 * 1024;
 
 export async function POST(request: Request) {
-  const rateLimitKey = getRateLimitKey(request);
+  // Other websites can only send JSON after a CORS preflight, which this route does not allow.
+  if (request.headers.get("sec-fetch-site") === "cross-site") {
+    return NextResponse.json({ error: "Cross-site requests are not allowed." }, { status: 403 });
+  }
 
-  if (!checkRateLimit(rateLimitKey)) {
-    return NextResponse.json(
-      { error: "Too many requests. Please wait a while before generating another workflow." },
-      { status: 429 }
-    );
+  if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return NextResponse.json({ error: "Send the request as application/json." }, { status: 415 });
   }
 
   const apiKey = process.env.OPENAI_API_KEY;
@@ -29,7 +34,13 @@ export async function POST(request: Request) {
   let input: WorkflowFormData;
 
   try {
-    input = (await request.json()) as WorkflowFormData;
+    const body = await readLimitedText(request, MAX_BODY_BYTES);
+
+    if (body === null) {
+      return NextResponse.json({ error: "The request is too large." }, { status: 413 });
+    }
+
+    input = JSON.parse(body) as WorkflowFormData;
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }
@@ -37,7 +48,14 @@ export async function POST(request: Request) {
   const validationErrors = validateWorkflowInput(input);
 
   if (hasValidationErrors(validationErrors)) {
-    return NextResponse.json({ error: "Please complete all required workflow fields." }, { status: 400 });
+    return NextResponse.json({ error: Object.values(validationErrors).find(Boolean) }, { status: 400 });
+  }
+
+  if (!checkRateLimit(getRateLimitKey(request))) {
+    return NextResponse.json(
+      { error: "Too many requests. Please wait a while before generating another workflow." },
+      { status: 429 }
+    );
   }
 
   try {
@@ -61,9 +79,11 @@ async function generateWorkflowWithOpenAI(input: WorkflowFormData, apiKey: strin
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json"
     },
+    signal: AbortSignal.timeout(OPENAI_TIMEOUT_MS),
     body: JSON.stringify({
       model: process.env.OPENAI_MODEL ?? "gpt-4o-mini",
       temperature: 0.25,
+      max_completion_tokens: MAX_OUTPUT_TOKENS,
       response_format: { type: "json_object" },
       messages: [
         {
@@ -115,6 +135,7 @@ Input:
 Rules:
 - Time savings must be based on frequency per week and minutes per task.
 - minutesSavedPerTask should be less than the current minutes per task and realistic for partial automation.
+- recommendedTools, workflowSteps, implementationPlan and risks are lists of plain text strings, never objects.
 - Keep language clear, professional, and easy for a non-technical business owner to understand.
 - The n8nStyleBlueprint must be conceptual only, not a real export.
 - Include practical risks and checks.
@@ -124,16 +145,16 @@ Return exactly this JSON shape:
 {
   "summary": "",
   "automationOpportunity": "",
-  "recommendedTools": [],
-  "workflowSteps": [],
+  "recommendedTools": [""],
+  "workflowSteps": [""],
   "estimatedTimeSavings": {
     "minutesSavedPerTask": 0,
     "hoursSavedPerWeek": 0,
     "hoursSavedPerMonth": 0
   },
   "complexity": "Low | Medium | High",
-  "implementationPlan": [],
-  "risks": [],
+  "implementationPlan": [""],
+  "risks": [""],
   "clientFriendlyExplanation": "",
   "n8nStyleBlueprint": {
     "trigger": "",
@@ -147,27 +168,4 @@ Return exactly this JSON shape:
     ]
   }
 }`;
-}
-
-function checkRateLimit(key: string) {
-  const now = Date.now();
-  const current = requestCounts.get(key);
-
-  if (!current || current.resetAt <= now) {
-    requestCounts.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
-    return true;
-  }
-
-  if (current.count >= RATE_LIMIT_MAX_REQUESTS) {
-    return false;
-  }
-
-  current.count += 1;
-  requestCounts.set(key, current);
-  return true;
-}
-
-function getRateLimitKey(request: Request) {
-  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return forwardedFor || request.headers.get("x-real-ip") || "local-development";
 }
