@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { ButtonLink } from "@/components/button";
 import { Card } from "@/components/card";
@@ -20,7 +21,7 @@ export default function ResultsPage() {
 
   function handleSaved() {
     setSavedMessage("Workflow saved locally in this browser.");
-    window.setTimeout(() => setSavedMessage(""), 2200);
+    window.setTimeout(() => setSavedMessage(""), 6000);
   }
 
   if (!record) {
@@ -43,8 +44,13 @@ export default function ResultsPage() {
     <main className="mx-auto max-w-7xl px-6 py-12 lg:px-8">
       {savedMessage ? (
         <div className="mb-6 flex items-center gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
-          <CheckCircle2 className="h-5 w-5" />
-          {savedMessage}
+          <CheckCircle2 className="h-5 w-5 flex-none" />
+          <span>
+            {savedMessage}{" "}
+            <Link href="/saved" className="underline underline-offset-2">
+              View saved workflows
+            </Link>
+          </span>
         </div>
       ) : null}
       <WorkflowResultView record={record} onSaved={handleSaved} />

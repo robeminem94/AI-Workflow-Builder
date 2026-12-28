@@ -6,9 +6,10 @@ import { Loader2, WandSparkles } from "lucide-react";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { SectionHeading } from "@/components/section-heading";
+import { requestWorkflow } from "@/lib/workflow-api";
 import { createWorkflowRecord, setLatestWorkflow } from "@/lib/workflow-records";
 import { hasValidationErrors, validateWorkflowInput } from "@/lib/workflow-validation";
-import type { GenerateWorkflowResponse, WorkflowFormData } from "@/types/workflow";
+import type { WorkflowFormData, WorkflowRecord } from "@/types/workflow";
 
 const emptyForm: WorkflowFormData = {
   businessType: "",
@@ -43,6 +44,12 @@ export default function BuilderPage() {
     setErrors((current) => ({ ...current, [field]: undefined }));
   }
 
+  function handleUseSample() {
+    setForm(sampleForm);
+    setErrors({});
+    setApiError("");
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setApiError("");
@@ -57,19 +64,8 @@ export default function BuilderPage() {
     setIsLoading(true);
 
     try {
-      const response = await fetch("/api/generate-workflow", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form)
-      });
-      const data = (await response.json()) as GenerateWorkflowResponse;
-
-      if (!response.ok || !data.workflow) {
-        throw new Error(data.error ?? "Unable to generate workflow. Please try again.");
-      }
-
-      const record = createWorkflowRecord(form, data.workflow);
-      setLatestWorkflow(record);
+      const record = createWorkflowRecord(form, await requestWorkflow(form));
+      storeLatestWorkflow(record);
       router.push("/results");
     } catch (error) {
       setApiError(error instanceof Error ? error.message : "Something went wrong. Please try again.");
@@ -92,7 +88,7 @@ export default function BuilderPage() {
             <p className="mt-3 text-sm leading-6 text-slate-300">
               Mention who starts the process, where data is copied, which tools are involved, and where mistakes or delays happen.
             </p>
-            <Button className="mt-6 bg-white text-ink hover:bg-slate-100" onClick={() => setForm(sampleForm)}>
+            <Button className="mt-6 bg-white text-ink hover:bg-slate-100" onClick={handleUseSample}>
               Use sample input
             </Button>
           </Card>
@@ -182,6 +178,14 @@ export default function BuilderPage() {
       </div>
     </main>
   );
+}
+
+function storeLatestWorkflow(record: WorkflowRecord) {
+  try {
+    setLatestWorkflow(record);
+  } catch {
+    throw new Error("The plan could not be stored because browser storage is full or blocked. Free up space and try again.");
+  }
 }
 
 function Field({

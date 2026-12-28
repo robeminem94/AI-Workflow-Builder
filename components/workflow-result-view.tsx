@@ -1,19 +1,32 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { CheckCircle2, Clock, Database, Save, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { CopyButton } from "@/components/copy-button";
+import { formatHours } from "@/lib/time-format";
 import { saveWorkflow } from "@/lib/workflow-records";
 import type { WorkflowRecord } from "@/types/workflow";
 
 export function WorkflowResultView({ record, onSaved }: { record: WorkflowRecord; onSaved?: () => void }) {
   const { input, result } = record;
-  const clientSummary = `${result.clientFriendlyExplanation}\n\nEstimated time savings: ${result.estimatedTimeSavings.hoursSavedPerWeek} hours per week.\nComplexity: ${result.complexity}.`;
+  const clientSummary = `${result.clientFriendlyExplanation}\n\nEstimated time savings: ${formatHours(result.estimatedTimeSavings.hoursSavedPerWeek, " hours")} per week.\nComplexity: ${result.complexity}.`;
+
+  const [saveError, setSaveError] = useState("");
 
   function handleSave() {
-    saveWorkflow(record);
+    try {
+      saveWorkflow(record);
+    } catch {
+      setSaveError(
+        "This workflow could not be saved because browser storage is full or blocked. Delete a saved workflow or copy the workflow JSON to keep it."
+      );
+      return;
+    }
+
+    setSaveError("");
     onSaved?.();
   }
 
@@ -42,6 +55,11 @@ export function WorkflowResultView({ record, onSaved }: { record: WorkflowRecord
               </Link>
             </div>
           </div>
+          {saveError ? (
+            <div role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+              {saveError}
+            </div>
+          ) : null}
         </div>
 
         <div className="grid gap-4 bg-cloud p-6 sm:grid-cols-3 sm:p-8">
@@ -53,7 +71,7 @@ export function WorkflowResultView({ record, onSaved }: { record: WorkflowRecord
           <Metric
             icon={<Clock className="h-5 w-5" />}
             label="Saved per week"
-            value={`${result.estimatedTimeSavings.hoursSavedPerWeek}h`}
+            value={formatHours(result.estimatedTimeSavings.hoursSavedPerWeek)}
           />
           <Metric label="Complexity" value={result.complexity} icon={<Database className="h-5 w-5" />} />
         </div>
@@ -68,8 +86,8 @@ export function WorkflowResultView({ record, onSaved }: { record: WorkflowRecord
         <Card>
           <h2 className="text-xl font-semibold text-ink">Recommended tools</h2>
           <div className="mt-5 flex flex-wrap gap-2">
-            {result.recommendedTools.map((tool) => (
-              <span key={tool} className="rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">
+            {result.recommendedTools.map((tool, index) => (
+              <span key={`${index}-${tool}`} className="rounded-full border border-brand-100 bg-brand-50 px-3 py-1 text-sm font-medium text-brand-700">
                 {tool}
               </span>
             ))}
@@ -80,8 +98,8 @@ export function WorkflowResultView({ record, onSaved }: { record: WorkflowRecord
           <h2 className="text-xl font-semibold text-ink">Estimated time savings</h2>
           <div className="mt-5 grid gap-4 sm:grid-cols-3">
             <SmallStat label="Per task" value={`${result.estimatedTimeSavings.minutesSavedPerTask} min`} />
-            <SmallStat label="Per week" value={`${result.estimatedTimeSavings.hoursSavedPerWeek}h`} />
-            <SmallStat label="Per month" value={`${result.estimatedTimeSavings.hoursSavedPerMonth}h`} />
+            <SmallStat label="Per week" value={formatHours(result.estimatedTimeSavings.hoursSavedPerWeek)} />
+            <SmallStat label="Per month" value={formatHours(result.estimatedTimeSavings.hoursSavedPerMonth)} />
           </div>
         </Card>
       </div>
@@ -149,8 +167,8 @@ function ListCard({ title, items, icon }: { title: string; items: string[]; icon
     <Card>
       <h2 className="text-xl font-semibold text-ink">{title}</h2>
       <ul className="mt-5 space-y-4">
-        {items.map((item) => (
-          <li key={item} className="flex gap-3 text-sm leading-6 text-slate-700">
+        {items.map((item, index) => (
+          <li key={`${index}-${item}`} className="flex gap-3 text-sm leading-6 text-slate-700">
             {icon === "check" ? (
               <CheckCircle2 className="mt-0.5 h-5 w-5 flex-none text-emerald-500" />
             ) : (

@@ -6,6 +6,7 @@ import { Trash2 } from "lucide-react";
 import { Button, ButtonLink } from "@/components/button";
 import { Card } from "@/components/card";
 import { SectionHeading } from "@/components/section-heading";
+import { formatHours } from "@/lib/time-format";
 import {
   deleteWorkflow,
   formatDate,
@@ -62,7 +63,7 @@ export default function SavedPage() {
                 <div className="rounded-2xl border border-line bg-cloud p-4">
                   <p className="text-sm text-slate-500">Hours saved per week</p>
                   <p className="mt-2 text-3xl font-bold text-ink">
-                    {workflow.result.estimatedTimeSavings.hoursSavedPerWeek}h
+                    {formatHours(workflow.result.estimatedTimeSavings.hoursSavedPerWeek)}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-line bg-cloud p-4">

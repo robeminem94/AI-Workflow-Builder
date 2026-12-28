@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { clsx } from "clsx";
+import { cn } from "@/lib/cn";
 
 type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
@@ -34,7 +34,7 @@ export function ButtonLink({
   size?: ButtonSize;
 }) {
   return (
-    <Link href={href} className={clsx(baseClasses, variants[variant], sizes[size], className)}>
+    <Link href={href} className={cn(baseClasses, variants[variant], sizes[size], className)}>
       {children}
     </Link>
   );
@@ -52,7 +52,7 @@ export function Button({
   size?: ButtonSize;
 }) {
   return (
-    <button type={type} className={clsx(baseClasses, variants[variant], sizes[size], className)} {...props}>
+    <button type={type} className={cn(baseClasses, variants[variant], sizes[size], className)} {...props}>
       {children}
     </button>
   );
